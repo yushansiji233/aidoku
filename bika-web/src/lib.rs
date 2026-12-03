@@ -60,7 +60,10 @@ impl DynamicFilters for BikaWeb {
 const SITE: &str = "https://manhuabika.com";
 fn text<'a>(v: &'a Value, k: &str) -> &'a str { v.get(k).and_then(Value::as_str).unwrap_or("") }
 fn route() -> String {
-    match defaults_get::<String>("route").as_deref() { Some("acbbb.com") => "acbbb.com".into(), _ => "go2778.com".into() }
+    match defaults_get::<String>("webRoute").as_deref() {
+        Some(host @ ("part26.click" | "part26.help" | "part26.sbs" | "part26.top" | "go2778.com")) => host.into(),
+        _ => "part26.art".into(),
+    }
 }
 fn signature(path: &str, time: &str, nonce: &str, method: &str) -> String {
     let msg = format!("{path}{time}{nonce}{method}{}", protocol::API_KEY).to_ascii_lowercase();
@@ -70,7 +73,7 @@ fn signature(path: &str, time: &str, nonce: &str, method: &str) -> String {
 }
 fn api(path: &str, body: Option<Value>) -> Result<Value> {
     let signing_in = path == "auth/sign-in";
-    let host = if signing_in { "picaapi.picacomic.com".into() } else { format!("picaapi.{}", route()) };
+    let host = format!("picaapi.{}", route());
     let url = format!("https://{host}/{path}");
     let method = if body.is_some() { "POST" } else { "GET" };
     let time = current_date().to_string();

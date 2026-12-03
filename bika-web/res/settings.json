@@ -2,8 +2,34 @@
   {
     "type": "group",
     "title": "账号与线路",
-    "footer": "请在图源内登录哔咔账号。账号密码仅提交到 picaapi.picacomic.com；Aidoku 会在本机保存登录设置。",
+    "footer": "账号和密码提交给所选网页版分流。默认分流 2，与网页版首页一致。可先选择线路，再点登录。",
     "items": [
+      {
+        "type": "select",
+        "key": "webRoute",
+        "title": "登录与阅读线路",
+        "values": [
+          "part26.art",
+          "part26.click",
+          "part26.help",
+          "part26.sbs",
+          "part26.top",
+          "go2778.com"
+        ],
+        "titles": [
+          "分流 2 · part26.art",
+          "分流 3 · part26.click",
+          "分流 4 · part26.help",
+          "分流 5 · part26.sbs",
+          "分流 6 · part26.top",
+          "分流 1（后备）· go2778.com"
+        ],
+        "default": "part26.art",
+        "refreshes": [
+          "content",
+          "listings"
+        ]
+      },
       {
         "type": "login",
         "key": "account",
@@ -11,24 +37,6 @@
         "logoutTitle": "退出登录",
         "method": "basic",
         "notification": "account",
-        "refreshes": [
-          "content",
-          "listings"
-        ]
-      },
-      {
-        "type": "select",
-        "key": "route",
-        "title": "API 线路",
-        "values": [
-          "go2778.com",
-          "acbbb.com"
-        ],
-        "titles": [
-          "线路一",
-          "线路二"
-        ],
-        "default": "go2778.com",
         "refreshes": [
           "content",
           "listings"
