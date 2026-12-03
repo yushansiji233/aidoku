@@ -2,20 +2,15 @@
   {
     "type": "group",
     "title": "账号与线路",
-    "footer": "分类从网站接口动态加载。网页登录成功后关闭页面并刷新图源。排行榜可在列表菜单切换24小时、7天、30天；切换线路后刷新。",
+    "footer": "请在图源内登录哔咔账号。账号密码仅提交到 picaapi.picacomic.com；Aidoku 会在本机保存登录设置。",
     "items": [
       {
         "type": "login",
-        "key": "login",
-        "title": "网页登录",
+        "key": "account",
+        "title": "登录哔咔账号",
         "logoutTitle": "退出登录",
-        "method": "web",
-        "url": "https://manhuabika.com/categories",
-        "localStorageKeys": [
-          "token"
-        ],
-        "clearCookiesOnLogout": true,
-        "notification": "login",
+        "method": "basic",
+        "notification": "account",
         "refreshes": [
           "content",
           "listings"

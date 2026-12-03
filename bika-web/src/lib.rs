@@ -1,6 +1,6 @@
 #![no_std]
 mod protocol;
-use aidoku::{Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, HashMap, ImageRequestProvider, Listing, ListingProvider, Manga, MangaPageResult, MangaStatus, NotificationHandler, Page, PageContent, Result, Source, WebLoginHandler, alloc::{String, Vec, vec, format, string::ToString}, helpers::uri::encode_uri, imports::{defaults::{DefaultValue, defaults_get, defaults_set}, net::Request, std::current_date}, prelude::*};
+use aidoku::{Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, ImageRequestProvider, Listing, ListingProvider, Manga, MangaPageResult, MangaStatus, NotificationHandler, Page, PageContent, Result, Source, BasicLoginHandler, alloc::{String, Vec, vec, format, string::ToString}, helpers::uri::encode_uri, imports::{defaults::{DefaultValue, defaults_get, defaults_set}, net::Request, std::current_date}, prelude::*};
 use serde_json::{Value, json};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
@@ -69,7 +69,9 @@ fn signature(path: &str, time: &str, nonce: &str, method: &str) -> String {
     mac.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
 }
 fn api(path: &str, body: Option<Value>) -> Result<Value> {
-    let url = format!("https://picaapi.{}/{path}", route());
+    let signing_in = path == "auth/sign-in";
+    let host = if signing_in { "picaapi.picacomic.com".into() } else { format!("picaapi.{}", route()) };
+    let url = format!("https://{host}/{path}");
     let method = if body.is_some() { "POST" } else { "GET" };
     let time = current_date().to_string();
     // Nonce is a request identifier; use a deterministic 32-character HMAC value.
@@ -79,12 +81,18 @@ fn api(path: &str, body: Option<Value>) -> Result<Value> {
     for (k,v) in [("app-channel","1"),("app-uuid","webUUIDv2"),("app-version","20251017"),("accept","application/vnd.picacomic.com.v1+json"),("app-platform","android"),("Content-Type","application/json; charset=UTF-8"),("time",time.as_str()),("nonce",nonce.as_str()),("signature",sign.as_str())] { req.set_header(k,v); }
     let quality = defaults_get::<String>("imageQuality").unwrap_or("medium".into());
     req.set_header("image-quality",quality.as_str());
-    if let Some(token) = defaults_get::<String>("login.ls.token").filter(|s| !s.is_empty()) { req.set_header("authorization",token.as_str()); }
+    req.set_header("api-key", protocol::API_KEY);
+    if !signing_in {
+        let token = defaults_get::<String>("account.token").filter(|s| !s.is_empty())
+            .ok_or_else(|| error!("请先在图源设置中登录哔咔账号。"))?;
+        req.set_header("authorization", token.as_str());
+    }
     if let Some(body) = body { req.set_body(body.to_string()); }
     let value: Value = req.json_owned()?;
     match value.get("code").and_then(Value::as_i64) {
         Some(200) => Ok(value),
-        Some(401) => bail!("哔咔登录已失效，请在图源设置重新网页登录。"),
+        Some(401) if signing_in => bail!("账号登录未获授权，请检查账号和密码。"),
+        Some(401) => bail!("当前线路未接受登录凭据，请检查线路，或在设置退出后重新登录。"),
         _ => bail!("哔咔接口请求失败：{}", text(&value,"message")),
     }
 }
@@ -164,15 +172,27 @@ impl ListingProvider for BikaWeb {
     }
 }
 impl ImageRequestProvider for BikaWeb {fn get_image_request(&self,url:String,_context:Option<aidoku::PageContext>)->Result<Request>{Ok(Request::get(url)? )}}
-impl WebLoginHandler for BikaWeb {
-    fn handle_web_login(&self,_key:String,values:HashMap<String,String>)->Result<bool>{
-        if let Some(token)=values.get("token").cloned().or_else(||defaults_get::<String>("login.ls.token")).filter(|s|!s.is_empty()).as_ref() {defaults_set("login.ls.token",DefaultValue::String(token.clone()));Ok(true)}else{Ok(false)}
+impl BasicLoginHandler for BikaWeb {
+    fn handle_basic_login(&self, key: String, username: String, password: String) -> Result<bool> {
+        if key != "account" || username.trim().is_empty() || password.is_empty() { return Ok(false); }
+        let response = api("auth/sign-in", Some(json!({"email": username.trim(), "password": password})))?;
+        let token = response["data"]["token"].as_str().filter(|t| !t.trim().is_empty())
+            .ok_or_else(|| error!("登录接口没有返回有效凭据。"))?;
+        defaults_set("account.token", DefaultValue::String(token.into()));
+        defaults_set("login.ls.token", DefaultValue::Null);
+        Ok(true)
     }
 }
-impl NotificationHandler for BikaWeb {fn handle_notification(&self,n:String){if n=="login" && defaults_get::<String>("login").as_deref()!=Some("logged_in"){defaults_set("login.ls.token",DefaultValue::Null);}}}
+impl NotificationHandler for BikaWeb {
+    fn handle_notification(&self, name: String) {
+        if name == "account" && defaults_get::<String>("account").as_deref() != Some("logged_in") {
+            defaults_set("account.token", DefaultValue::Null);
+        }
+    }
+}
 impl DeepLinkHandler for BikaWeb {fn handle_deep_link(&self,url:String)->Result<Option<DeepLinkResult>>{
     let prefix=format!("{SITE}/comic/");if let Some(id)=url.strip_prefix(&prefix).filter(|s|!s.is_empty()&&!s.contains('/')) {Ok(Some(DeepLinkResult::Manga{key:id.into()}))}else{Ok(None)}
 }}
-register_source!(BikaWeb,ListingProvider,DynamicListings,DynamicFilters,ImageRequestProvider,WebLoginHandler,NotificationHandler,DeepLinkHandler);
+register_source!(BikaWeb,ListingProvider,DynamicListings,DynamicFilters,ImageRequestProvider,BasicLoginHandler,NotificationHandler,DeepLinkHandler);
 
 
